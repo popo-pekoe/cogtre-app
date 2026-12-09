@@ -44,6 +44,8 @@ h1{font-size:28px;text-align:center;margin:8px 0 16px}
 table{border-collapse:collapse;width:100%;font-size:15px;background:#fff;border-radius:12px;overflow:hidden}
 td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
 .note{font-size:14px;color:#6a5a40;line-height:1.6}
+.maru{position:fixed;left:50%;top:45%;width:min(55vw,55vh,320px);aspect-ratio:1;transform:translate(-50%,-50%);border:clamp(14px,4vw,28px) solid #e53935;border-radius:50%;pointer-events:none;z-index:9999;opacity:0;animation:maru .8s ease-out forwards}
+@keyframes maru{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}25%{opacity:.9;transform:translate(-50%,-50%) scale(1.05)}40%{transform:translate(-50%,-50%) scale(1)}75%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
 </style>
 </head>
 <body>
@@ -71,7 +73,12 @@ function speak(text,tok){
   });
 }
 let ac;
+function marumark(){
+  const d=document.createElement('div');d.className='maru';document.body.appendChild(d);
+  setTimeout(()=>d.remove(),800);
+}
 function beep(ok){
+  if(ok)marumark();
   if(muted)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
   const seq=ok?[660,880,1100]:[300,220];let t=ac.currentTime;
   seq.forEach(f=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.18);t+=.12});}catch(e){}
