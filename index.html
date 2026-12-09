@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>あたまのたいそう (個人用試作)</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;background:#fff6e0;color:#4a3a2a;min-height:100vh}
+#app{max-width:760px;margin:0 auto;padding:16px;min-height:100vh;display:flex;flex-direction:column}
+h1{font-size:28px;text-align:center;margin:8px 0 16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.small{font-size:16px;padding:10px 16px;border-radius:14px;border:0;background:#e8dcc0;color:#4a3a2a}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{background:#fff;border:0;border-radius:24px;padding:18px 10px;font-size:22px;box-shadow:0 4px 0 #e0cfa3;min-height:140px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:inherit;font-family:inherit}
+.card .ic{font-size:56px}.card small{font-size:14px;color:#8a7a60}
+.card:active{transform:translateY(3px);box-shadow:0 1px 0 #e0cfa3}
+.prompt{font-size:26px;text-align:center;margin:12px 0;min-height:70px;font-weight:bold}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:16px}
+.big{font-size:110px;line-height:1.1;min-height:130px;text-align:center}
+.grid{display:grid;gap:12px;width:100%}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.opt{background:#fff;border:4px solid #f0e0b8;border-radius:22px;font-size:64px;min-height:120px;display:flex;align-items:center;justify-content:center;font-family:inherit}
+.opt.num{font-size:56px;font-weight:bold}
+.opt.sel{border-color:#4aa3ff;background:#e6f2ff}
+.opt.ok{border-color:#3cb371;background:#e2f7e8}
+.opt.off{opacity:.35}
+.sil{filter:brightness(0)}
+.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.pop{animation:pop .4s}
+@keyframes pop{50%{transform:scale(1.25)}}
+.prog{display:flex;gap:8px;justify-content:center;margin-bottom:4px}
+.dot{width:16px;height:16px;border-radius:50%;background:#e8dcc0}.dot.on{background:#ffb703}.dot.now{outline:3px solid #fb8500}
+.go{font-size:30px;padding:18px 40px;border:0;border-radius:30px;background:#ff9f1c;color:#fff;font-family:inherit;box-shadow:0 5px 0 #d97e00}
+.stars{font-size:48px;text-align:center}
+.shape{width:84px;height:84px;display:inline-block}
+.circle{border-radius:50%}
+.red{background:#e63946}.blue{background:#1d70e0}
+.cue{font-size:48px}
+table{border-collapse:collapse;width:100%;font-size:15px;background:#fff;border-radius:12px;overflow:hidden}
+td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+.note{font-size:14px;color:#6a5a40;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ===== 共通ユーティリティ =====
+const $app=document.getElementById('app');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=(a,n)=>shuffle(a).slice(0,n);
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+let muted=false, token=0;
+class Cancel{}
+const NAME={'🐶':'いぬ','🐱':'ねこ','🐰':'うさぎ','🐻':'くま','🐼':'ぱんだ','🐸':'かえる','🐵':'さる','🐥':'ひよこ','🐷':'ぶた','🦊':'きつね','🐮':'うし','🐘':'ぞう'};
+
+// 音声
+function speak(text,tok){
+  return new Promise(res=>{
+    const fallback=setTimeout(res,text.length*260+800);
+    if(muted||!window.speechSynthesis){clearTimeout(fallback);setTimeout(res,text.length*110+300);return}
+    const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';u.rate=.85;u.pitch=1.15;
+    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('ja'));if(v)u.voice=v;
+    u.onend=()=>{clearTimeout(fallback);res()};u.onerror=()=>{clearTimeout(fallback);res()};
+    speechSynthesis.speak(u);
+  });
+}
+let ac;
+function beep(ok){
+  if(muted)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+  const seq=ok?[660,880,1100]:[300,220];let t=ac.currentTime;
+  seq.forEach(f=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.18);t+=.12});}catch(e){}
+}
+
+// 保存
+const KEY='cogtre4yo_v1';
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}};
+const save=d=>localStorage.setItem(KEY,JSON.stringify(d));
+
+// ===== セッション用UI =====
+function makeUI(stageEl,promptEl,tok){
+  const chk=()=>{if(tok!==token)throw new Cancel()};
+  const ui={
+    chk,
+    async sleep(ms){await sleep(ms);chk()},
+    async say(t){promptEl.textContent=t;await speak(t,tok);chk()},
+    prompt(t){promptEl.textContent=t},
+    clear(){stageEl.innerHTML=''},
+    show(html,cls='big'){stageEl.innerHTML=`<div class="${cls}">${html}</div>`},
+    cheer(){beep(true)},
+    // 選択肢: items=[html], correct=index, 2回まで間違えられる。返り値=1回で正解したか
+    async choices(items,correct,{cols=2,cls='opt',extra=''}={}){
+      return new Promise(resolve=>{
+        const wrap=document.createElement('div');wrap.className='grid g'+cols;
+        let tries=0,done=false;
+        items.forEach((h,i)=>{
+          const b=document.createElement('button');b.className=cls+' '+extra;b.innerHTML=h;
+          b.onclick=async()=>{
+            if(done||tok!==token)return;
+            if(i===correct){done=true;b.classList.add('ok','pop');beep(true);
+              wrap.querySelectorAll('button').forEach(x=>{if(x!==b)x.classList.add('off')});
+              await sleep(500);resolve(tries===0)}
+            else{tries++;beep(false);b.classList.add('shake','off');b.disabled=true;
+              if(tries>=2){done=true;[...wrap.children][correct].classList.add('ok','pop');
+                promptEl.textContent='こたえは これだよ';speak('こたえは これだよ',tok);await sleep(1600);resolve(false)}
+              else{promptEl.textContent='おしい! もういちど';speak('おしい。もういちど',tok)}}
+          };
+          wrap.appendChild(b)});
+        stageEl.appendChild(wrap);
+      });
+    }
+  };
+  return ui;
+}
+
+// ===== 課題定義 (すべて自作問題。公式課題の「ねらい」の型のみ参照) =====
+const GAMES=[
+{id:'saisho',icon:'👂',name:'さいしょに ポン',tag:'おぼえる',total:5,
+ tip:'ことばを きいて さいしょを おぼえる。「どうやって おぼえた?」「あたまのなかで くりかえした?」とコツを きいてみよう。',
+ async play(lv,ui){
+  const n=lv+1, ls=pick(Object.keys(NAME),n);
+  await ui.say('よく きいてね。さいしょの どうぶつを おぼえてね');
+  for(const a of ls){ui.show(a);await ui.say(NAME[a]);await ui.sleep(400)}
+  ui.clear();
+  const others=pick(Object.keys(NAME).filter(x=>x!==ls[0]),3);
+  if(lv>=2&&n>=3){others[0]=ls[1]}  // 難度↑: 出てきた動物をおとりに
+  const opts=shuffle([ls[0],...others]);
+  ui.prompt('さいしょに でてきたのは だれ?');speak('さいしょに でてきたのは だれ?',token);
+  return ui.choices(opts,opts.indexOf(ls[0]));
+ }},
+{id:'doko',icon:'🎁',name:'どこに いた?',tag:'おぼえる',total:5,
+ tip:'うさぎが いた はこを おぼえる(ワーキングメモリ)。「あたまの なかで うさぎを おもいうかべよう」',
+ async play(lv,ui){
+  const k=lv, pos=pick([0,1,2,3,4,5],k), animal=rnd(['🐰','🐱','🐶','🐻']);
+  await ui.say(`${NAME[animal]}が かくれるよ。どこに いたか おぼえてね`);
+  const wrap=document.createElement('div');wrap.className='grid g3';
+  const boxes=[...Array(6)].map((_,i)=>{const b=document.createElement('button');b.className='opt';b.textContent=pos.includes(i)?animal:'🎁';wrap.appendChild(b);return b});
+  ui.clear();document.querySelector('.stage').appendChild(wrap);
+  await ui.sleep(1800+k*600);
+  boxes.forEach(b=>b.textContent='🎁');
+  ui.prompt(`${NAME[animal]}が いたのは どこかな?` + (k>1?` ${k}かしょ`:''));speak(`${NAME[animal]}が いたのは どこかな`,token);
+  return new Promise(resolve=>{
+    const sel=new Set();let done=false;
+    const btn=document.createElement('button');btn.className='go';btn.textContent='できた!';btn.style.display=k>1?'block':'none';
+    const finish=async()=>{
+      if(done)return;done=true;
+      const ok=sel.size===k&&[...sel].every(i=>pos.includes(i));
+      boxes.forEach((b,i)=>{b.textContent=pos.includes(i)?animal:'🎁'});
+      beep(ok);ui.prompt(ok?'せいかい!':'ここに いたよ');await sleep(1800);resolve(ok)};
+    boxes.forEach((b,i)=>b.onclick=()=>{if(done)return;
+      if(sel.has(i)){sel.delete(i);b.classList.remove('sel')}else{sel.add(i);b.classList.add('sel')}
+      if(k===1)finish()});
+    btn.onclick=finish;document.querySelector('.stage').appendChild(btn);
+  });
+ }},
+{id:'katachi',icon:'🌑',name:'おなじ かたちは どれ?',tag:'みつける',total:5,
+ tip:'くろい かげと おなじ かたちを えらぶ(形の恒常性)。「みみは ある? しっぽは?」と とくちょうを ことばに。',
+ async play(lv,ui){
+  const easy=['🐘','🐢','🐟','🦆','🐇','🐈','🦋','🐌','🦀','🐍'];
+  const sim=['🐈','🐕','🐇','🐁','🐿️','🦊'];
+  const pool=lv===1?easy:(lv===2?sim:sim);
+  const opts=pick(pool,4), ci=0, target=opts[ci];
+  const rot=lv===3?90:0;
+  await ui.say('くろい かげと おなじ かたちは どれかな?');
+  ui.show(`<span class="sil" style="display:inline-block;transform:rotate(${rot}deg)">${target}</span>`);
+  const sh=shuffle(opts.map((o,i)=>({o,i})));
+  return ui.choices(sh.map(x=>x.o),sh.findIndex(x=>x.i===ci));
+ }},
+{id:'sagase',icon:'🔍',name:'さがせ!',tag:'かぞえる',total:5,
+ tip:'おなじ ものを ぜんぶ さがして かぞえる(注意)。ゆびで さしながら 「1こ、2こ…」と いっしょに。',
+ async play(lv,ui){
+  const E=['🍎','🍌','🍇','🍓','🍊','🍑','🍉','🥕'], t=rnd(E), ds=pick(E.filter(x=>x!==t),3), k=lv+1;
+  const cells=shuffle([...Array(k).fill(t),...Array.from({length:12-k},()=>rnd(ds))]);
+  await ui.say(`${t==='🍎'?'りんご':t==='🍌'?'バナナ':t==='🍇'?'ぶどう':t==='🍓'?'いちご':t==='🍊'?'みかん':t==='🍑'?'もも':t==='🍉'?'すいか':'にんじん'}を ぜんぶ さがしてね`);
+  ui.show(t);
+  const wrap=document.createElement('div');wrap.className='grid g4';
+  let found=0,miss=0;
+  await new Promise(res=>{
+    cells.forEach(c=>{const b=document.createElement('button');b.className='opt';b.style.fontSize='48px';b.style.minHeight='90px';b.textContent=c;
+      b.onclick=()=>{if(b.disabled)return;
+        if(c===t){b.classList.add('ok','pop');b.disabled=true;beep(true);found++;if(found===k)setTimeout(res,600)}
+        else{miss++;b.classList.add('shake');beep(false);setTimeout(()=>b.classList.remove('shake'),400)}};
+      wrap.appendChild(b)});
+    document.querySelector('.stage').appendChild(wrap);
+  });
+  ui.chk();ui.clear();
+  await ui.say('ぜんぶ みつけたね。いくつ あったかな?');
+  const nums=[...new Set([k-1,k,k+1].filter(n=>n>=1))].sort();
+  const r=await ui.choices(nums.map(String),nums.indexOf(k),{cols:nums.length,extra:'num'});
+  return r&&miss<=1;
+ }},
+{id:'jun',icon:'🌱',name:'おはなし ならべ',tag:'そうぞうする',total:5,
+ tip:'じゅんばんに ならべる(時間の経過・因果)。「このあと どうなる?」「その まえは?」と おはなしを つくってもらおう。',
+ async play(lv,ui){
+  const S3=[['🥚','🐣','🐥'],['🌱','🌿','🌸'],['☁️','🌧️','🌈'],['🌙','🌅','☀️']];
+  const S4=[['🌰','🌱','🌳','🍎'],['🥚','🐣','🐥','🐔'],['🌙','🌅','☀️','🌇']];
+  const seq=rnd(lv===1?S3:S4);
+  let order;do{order=shuffle(seq)}while(order.join()===seq.join());
+  await ui.say('じゅんばんに ならべてね。さいしょは どれかな?');
+  ui.clear();
+  const stage=document.querySelector('.stage');
+  const slots=document.createElement('div');slots.className='grid g'+seq.length;
+  const hand=document.createElement('div');hand.className='grid g'+seq.length;
+  const sl=seq.map((_,i)=>{const d=document.createElement('div');d.className='opt';d.style.background='#fff8e8';d.style.borderStyle='dashed';d.innerHTML=`<span style="font-size:30px;color:#c9b88a">${i+1}</span>`;slots.appendChild(d);return d});
+  stage.appendChild(slots);stage.appendChild(hand);
+  let attempt=0;
+  while(true){
+    hand.innerHTML='';sl.forEach((d,i)=>d.innerHTML=`<span style="font-size:30px;color:#c9b88a">${i+1}</span>`);
+    const chosen=[];
+    await new Promise(res=>{
+      order.forEach(e=>{const b=document.createElement('button');b.className='opt';b.textContent=e;
+        b.onclick=()=>{if(b.disabled)return;b.disabled=true;b.classList.add('off');sl[chosen.length].textContent=e;sl[chosen.length].style.fontSize='64px';chosen.push(e);beep(true);if(chosen.length===seq.length)setTimeout(res,500)};
+        hand.appendChild(b)});
+    });
+    ui.chk();
+    if(chosen.join()===seq.join()){beep(true);sl.forEach(d=>d.classList.add('ok','pop'));await ui.sleep(900);return attempt===0}
+    attempt++;beep(false);sl.forEach(d=>d.classList.add('shake'));
+    if(attempt>=2){await ui.say('こうだよ');sl.forEach((d,i)=>{d.textContent=seq[i];d.classList.add('ok')});await ui.sleep(1800);return false}
+    await ui.say('おしい! もういちど やってみよう');sl.forEach(d=>d.classList.remove('shake'));
+  }
+ }},
+{id:'iro',icon:'🎨',name:'いろか かたちか?',tag:'きりかえ',total:6,
+ tip:'ルールが かわる ゲーム(認知的柔軟性・DCCS型)。まちがえても OK。「こんどは なにで わけるんだっけ?」と ルールを ことばに。',
+ rule:null,
+ async play(lv,ui,idx){
+  let rule;
+  if(lv===1)rule=idx<3?'color':'shape';
+  else if(lv===2)rule=(idx%4<2)?'color':'shape';
+  else rule=rnd(['color','shape']);
+  const changed=this.rule!==rule; this.rule=rule;
+  if(idx===0)this.rule=null;
+  const sh=(c,s,sz=84)=>`<span class="shape ${c} ${s==='circle'?'circle':''}" style="width:${sz}px;height:${sz}px"></span>`;
+  const rc=rnd([['blue','circle'],['red','square']]); // 見本と色/形が逆になるカード
+  const left=['red','circle'], right=['blue','square'];
+  const rcLabel=rule==='color'?'いろ':'かたち';
+  const msg=changed||idx===0?(rule==='color'?'いろで わけよう。あかは ひだり、あおは みぎ':'かたちで わけよう。まるは ひだり、しかくは みぎ'):(rule==='color'?'いろで!':'かたちで!');
+  ui.show(`<div class="cue">${rule==='color'?'🎨 いろ':'🔷 かたち'}</div>`,'');
+  const stage=document.querySelector('.stage');
+  const c=document.createElement('div');c.className='big';c.innerHTML=sh(rc[0],rc[1],110);stage.appendChild(c);
+  await ui.say(msg);
+  // ターゲット箱 (ひだり=あかいまる, みぎ=あおいしかく)
+  const correct=rule==='color'?(rc[0]==='red'?0:1):(rc[1]==='circle'?0:1);
+  return ui.choices([sh(...left),sh(...right)],correct,{cols:2});
+ }}
+];
+
+// ===== 画面 =====
+function home(){
+  token++;speechSynthesis&&speechSynthesis.cancel();
+  const d=load();
+  $app.innerHTML=`<div class="top"><button class="small" id="mute">${muted?'🔇 おと なし':'🔊 おと あり'}</button><button class="small" id="adult">おとなへ</button></div>
+  <h1>🧠 あたまの たいそう</h1><div class="menu">${GAMES.map(g=>{const lv=(d[g.id]&&d[g.id].level)||1;return `<button class="card" data-id="${g.id}"><span class="ic">${g.icon}</span>${g.name}<small>${g.tag} ・ レベル${'★'.repeat(lv)}</small></button>`}).join('')}</div>`;
+  $app.querySelectorAll('.card').forEach(b=>b.onclick=()=>startSession(b.dataset.id));
+  document.getElementById('mute').onclick=()=>{muted=!muted;home()};
+  document.getElementById('adult').onclick=adult;
+}
+async function startSession(id){
+  const g=GAMES.find(x=>x.id===id), d=load(), st=d[id]||{level:1,history:[]};
+  const tok=++token;speechSynthesis&&speechSynthesis.cancel();
+  let lv=st.level||1,streak=0,wrongStreak=0,correct=0;
+  $app.innerHTML=`<div class="top"><button class="small" id="back">← もどる</button><div class="prog">${[...Array(g.total)].map(()=>'<span class="dot"></span>').join('')}</div><span style="width:90px"></span></div>
+  <div class="prompt" id="prompt"></div><div class="stage"></div>`;
+  document.getElementById('back').onclick=home;
+  const promptEl=document.getElementById('prompt'),dots=[...document.querySelectorAll('.dot')];
+  const startLv=lv;
+  try{
+    // 最初のタップ(音声許可)を兼ねる
+    document.querySelector('.stage').innerHTML=`<div class="big">${g.icon}</div><button class="go" id="start">はじめる</button>`;
+    await new Promise(r=>document.getElementById('start').onclick=r);
+    if(tok!==token)return;
+    for(let i=0;i<g.total;i++){
+      dots[i].classList.add('now');
+      const stage=document.querySelector('.stage');stage.innerHTML='';
+      const ui=makeUI(stage,promptEl,tok);
+      const ok=await g.play(lv,ui,i);
+      if(tok!==token)return;
+      dots[i].classList.remove('now');
+      if(ok){correct++;dots[i].classList.add('on');streak++;wrongStreak=0;if(streak>=2&&lv<3){lv++;streak=0}}
+      else{streak=0;wrongStreak++;if(wrongStreak>=2&&lv>1){lv--;wrongStreak=0}}
+    }
+    st.level=lv;st.history=(st.history||[]).concat({date:new Date().toISOString().slice(0,16),correct,total:g.total,startLevel:startLv}).slice(-30);
+    d[id]=st;save(d);
+    document.querySelector('.stage').innerHTML=`<div class="stars">${'⭐'.repeat(correct)}${'☆'.repeat(g.total-correct)}</div><div class="big">🎉</div>
+      <div style="display:flex;gap:12px"><button class="go" id="again">もういちど</button><button class="go" id="home" style="background:#4aa3ff;box-shadow:0 5px 0 #2a7fd8">おわり</button></div>`;
+    promptEl.textContent='よく できました!';speak('よく できました。すごいね',tok);
+    document.getElementById('again').onclick=()=>startSession(id);document.getElementById('home').onclick=home;
+  }catch(e){if(!(e instanceof Cancel))console.error(e)}
+}
+function adult(){
+  token++;speechSynthesis&&speechSynthesis.cancel();const d=load();
+  $app.innerHTML=`<div class="top"><button class="small" id="back">← もどる</button></div><h1>おとなの ひとへ</h1>
+  <p class="note">個人利用の試作です。問題はすべて自作で、コグトレ(宮口幸治氏)の公開されている課題の「ねらい」の型を参考にした幼児向けアレンジです(公式教材ではありません)。1回は5〜6問・3〜5分程度。できなくても叱らず、他の子と比べず、声かけは「どうやってやったの?」を中心に。</p>
+  <table><tr><th>ゲーム</th><th>レベル</th><th>最近の成績</th></tr>${GAMES.map(g=>{const s=d[g.id]||{};const h=(s.history||[]).slice(-5).map(x=>`${x.correct}/${x.total}`).join(' ')||'—';
+  return `<tr><td>${g.icon} ${g.name}<br><span class="note">${g.tip}</span></td><td>${s.level||1}</td><td>${h}</td></tr>`}).join('')}</table>
+  <p><button class="small" id="reset">きろくを けす</button></p>`;
+  document.getElementById('back').onclick=home;
+  document.getElementById('reset').onclick=()=>{if(confirm('きろくを ぜんぶ けしますか?')){localStorage.removeItem(KEY);adult()}};
+}
+home();
+</script>
+</body>
+</html>
