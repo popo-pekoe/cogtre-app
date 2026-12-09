@@ -34,6 +34,9 @@ h1{font-size:28px;text-align:center;margin:8px 0 16px}
 .dot{width:16px;height:16px;border-radius:50%;background:#e8dcc0}.dot.on{background:#ffb703}.dot.now{outline:3px solid #fb8500}
 .go{font-size:30px;padding:18px 40px;border:0;border-radius:30px;background:#ff9f1c;color:#fff;font-family:inherit;box-shadow:0 5px 0 #d97e00}
 .stars{font-size:48px;text-align:center}
+.row{font-size:clamp(36px,11vw,72px);text-align:center;line-height:1.3;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.opt.sm{font-size:40px;min-height:56px;border-width:3px;border-radius:14px}
+.pad{border-color:#fff;opacity:.55}.pad.lit{opacity:1;transform:scale(1.08);border-color:#333}
 .shape{width:84px;height:84px;display:inline-block}
 .circle{border-radius:50%}
 .red{background:#e63946}.blue{background:#1d70e0}
@@ -72,6 +75,12 @@ function beep(ok){
   if(muted)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
   const seq=ok?[660,880,1100]:[300,220];let t=ac.currentTime;
   seq.forEach(f=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.18);t+=.12});}catch(e){}
+}
+
+function tone(f,d=.4){
+  if(muted)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+  const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type='triangle';
+  g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d);}catch(e){}
 }
 
 // 保存
@@ -115,28 +124,54 @@ function makeUI(stageEl,promptEl,tok){
   return ui;
 }
 
+// ---- 追加課題用データ ----
+const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const nums3=n=>[...new Set([n-1,n,n+1].filter(x=>x>=1))].sort((x,y)=>x-y);
+const CATS=[
+ {n:'どうぶつ',g:'a',l:['🐶','🐱','🐰','🐻','🐼','🐸','🐵','🐷']},
+ {n:'みずのいきもの',g:'a',l:['🐟','🐙','🐬','🐳','🦀','🐠','🦈','🐡']},
+ {n:'くだもの',g:'f',l:['🍎','🍌','🍇','🍓','🍊','🍑','🍉','🍍']},
+ {n:'やさい',g:'f',l:['🥕','🌽','🥦','🍆','🥔','🧅','🥒','🌶️']},
+ {n:'たべもの',g:'f',l:['🍙','🍞','🍕','🍔','🍜','🍰','🍪','🍩']},
+ {n:'のりもの',g:'t',l:['🚗','🚌','🚂','✈️','🚲','🚢','🚁','🚒']},
+ {n:'どうぐ',g:'t',l:['🔨','✂️','📏','✏️','📚','🔔','🔑','🔦']}
+];
+const OPP=[['🌞','🌙','たいよう','おつきさま'],['🔥','❄️','ひ','こおり'],['⬆️','⬇️','うえ','した'],['👍','👎','いいね','だめ'],['🐘','🐭','おおきい','ちいさい'],['😆','😢','わらった','ないた'],['🚗','🛑','すすむ','とまる'],['☀️','🌧️','はれ','あめ']];
+const PAT=['🔴','🔵','🟡','🟢','🟣','🟠','⭐','❤️'];
+const PADS=[{c:'#e63946',f:262},{c:'#1d70e0',f:330},{c:'#f4c20d',f:392},{c:'#2fa84f',f:523}];
+const FRUITS=[['🍎','りんご'],['🍌','バナナ'],['🍓','いちご'],['🍊','みかん'],['🍇','ぶどう'],['🍉','すいか']];
+const SIZES=[['🐘','ぞう'],['🐴','うま'],['🐶','いぬ'],['🐱','ねこ'],['🐭','ねずみ']];
+const ALLF=['😆','😢','😠','😱','😴','🤩','😟','😳','😞','😊','😅'], BASEF=['😆','😢','😠','😱','😴'];
+const FEEL={
+ P1:[['ケーキを もらったよ','😆'],['おもちゃを とられちゃった','😢'],['おばけが でたよ','😱'],['ねむく なっちゃった','😴'],['じゅんばんを ぬかされた','😠']],
+ P2:[['ともだちが ころんで ないているよ。どんな きもち?','😢'],['ともだちが プレゼントを もらったよ。どんな きもち?','😆'],['ともだちが おばけを みたよ。どんな きもち?','😱'],['ともだちは ずっと おきていて ねむそうだよ。どんな きもち?','😴']],
+ P3:[['あしたは えんそく! わくわく!','🤩'],['はじめての ばしょ。どきどき しているよ','😟'],['みんなの まえで ほめられて ちょっと はずかしい','😳'],['しっぱいして がっかり','😞'],['おもちゃを かしてあげたら ありがとうって いわれた。いい きもち','😊']],
+ P4:[['おもちゃを とられて かなしかった。でも かえして もらえたよ。いまは どんな きもち?','😊'],['おばけが でて こわかった。でも ゆめだったよ。いまは どんな きもち?','😅'],['おやつを たべようと したら おちて しまった。どんな きもち?','😞'],['ともだちに ぶつかって ごめんねと いったら ゆるして くれたよ。どんな きもち?','😊']]
+};
+const tf=(h,t,fs)=>`<span style="display:inline-block;transform:${t};font-size:${fs||64}px;line-height:1.2">${h}</span>`;
+
 // ===== 課題定義 (すべて自作問題。公式課題の「ねらい」の型のみ参照) =====
 const GAMES=[
 {id:'saisho',icon:'👂',name:'さいしょに ポン',tag:'おぼえる',total:5,
  tip:'ことばを きいて さいしょを おぼえる。「どうやって おぼえた?」「あたまのなかで くりかえした?」とコツを きいてみよう。',
  async play(lv,ui){
-  const n=lv+1, ls=pick(Object.keys(NAME),n);
-  await ui.say('よく きいてね。さいしょの どうぶつを おぼえてね');
+  const n=lv+1, ls=pick(Object.keys(NAME),n), last=lv>=4&&Math.random()<.5, tg=last?ls[n-1]:ls[0];
+  await ui.say(last?'よく きいてね。さいごの どうぶつを おぼえてね':'よく きいてね。さいしょの どうぶつを おぼえてね');
   for(const a of ls){ui.show(a);await ui.say(NAME[a]);await ui.sleep(400)}
   ui.clear();
-  const others=pick(Object.keys(NAME).filter(x=>x!==ls[0]),3);
-  if(lv>=2&&n>=3){others[0]=ls[1]}  // 難度↑: 出てきた動物をおとりに
-  const opts=shuffle([ls[0],...others]);
-  ui.prompt('さいしょに でてきたのは だれ?');speak('さいしょに でてきたのは だれ?',token);
-  return ui.choices(opts,opts.indexOf(ls[0]));
+  const others=pick(Object.keys(NAME).filter(x=>x!==tg),3);
+  if(lv>=2&&n>=3){others[0]=last?ls[n-2]:ls[1]}  // 難度↑: 出てきた動物をおとりに
+  const opts=shuffle([tg,...others]), q=last?'さいごに でてきたのは だれ?':'さいしょに でてきたのは だれ?';
+  ui.prompt(q);speak(q,token);
+  return ui.choices(opts,opts.indexOf(tg));
  }},
 {id:'doko',icon:'🎁',name:'どこに いた?',tag:'おぼえる',total:5,
  tip:'うさぎが いた はこを おぼえる(ワーキングメモリ)。「あたまの なかで うさぎを おもいうかべよう」',
  async play(lv,ui){
-  const k=lv, pos=pick([0,1,2,3,4,5],k), animal=rnd(['🐰','🐱','🐶','🐻']);
+  const k=[1,2,3,3,4][lv-1], N=lv>=4?9:6, pos=pick([...Array(N).keys()],k), animal=rnd(['🐰','🐱','🐶','🐻']);
   await ui.say(`${NAME[animal]}が かくれるよ。どこに いたか おぼえてね`);
   const wrap=document.createElement('div');wrap.className='grid g3';
-  const boxes=[...Array(6)].map((_,i)=>{const b=document.createElement('button');b.className='opt';b.textContent=pos.includes(i)?animal:'🎁';wrap.appendChild(b);return b});
+  const boxes=[...Array(N)].map((_,i)=>{const b=document.createElement('button');b.className='opt';b.textContent=pos.includes(i)?animal:'🎁';wrap.appendChild(b);return b});
   ui.clear();document.querySelector('.stage').appendChild(wrap);
   await ui.sleep(1800+k*600);
   boxes.forEach(b=>b.textContent='🎁');
@@ -160,19 +195,19 @@ const GAMES=[
  async play(lv,ui){
   const easy=['🐘','🐢','🐟','🦆','🐇','🐈','🦋','🐌','🦀','🐍'];
   const sim=['🐈','🐕','🐇','🐁','🐿️','🦊'];
-  const pool=lv===1?easy:(lv===2?sim:sim);
-  const opts=pick(pool,4), ci=0, target=opts[ci];
-  const rot=lv===3?90:0;
+  const pool=lv===1?easy:sim;
+  const opts=pick(pool,lv>=5?6:4), ci=0, target=opts[ci];
+  const rot=[0,0,90,180,rnd([90,180,270])][lv-1];
   await ui.say('くろい かげと おなじ かたちは どれかな?');
   ui.show(`<span class="sil" style="display:inline-block;transform:rotate(${rot}deg)">${target}</span>`);
   const sh=shuffle(opts.map((o,i)=>({o,i})));
-  return ui.choices(sh.map(x=>x.o),sh.findIndex(x=>x.i===ci));
+  return ui.choices(sh.map(x=>x.o),sh.findIndex(x=>x.i===ci),{cols:lv>=5?3:2});
  }},
 {id:'sagase',icon:'🔍',name:'さがせ!',tag:'かぞえる',total:5,
  tip:'おなじ ものを ぜんぶ さがして かぞえる(注意)。ゆびで さしながら 「1こ、2こ…」と いっしょに。',
  async play(lv,ui){
-  const E=['🍎','🍌','🍇','🍓','🍊','🍑','🍉','🥕'], t=rnd(E), ds=pick(E.filter(x=>x!==t),3), k=lv+1;
-  const cells=shuffle([...Array(k).fill(t),...Array.from({length:12-k},()=>rnd(ds))]);
+  const E=['🍎','🍌','🍇','🍓','🍊','🍑','🍉','🥕'], t=rnd(E), ds=pick(E.filter(x=>x!==t),lv>=4?5:3), k=lv+1, tot=lv>=4?16:12;
+  const cells=shuffle([...Array(k).fill(t),...Array.from({length:tot-k},()=>rnd(ds))]);
   await ui.say(`${t==='🍎'?'りんご':t==='🍌'?'バナナ':t==='🍇'?'ぶどう':t==='🍓'?'いちご':t==='🍊'?'みかん':t==='🍑'?'もも':t==='🍉'?'すいか':'にんじん'}を ぜんぶ さがしてね`);
   ui.show(t);
   const wrap=document.createElement('div');wrap.className='grid g4';
@@ -187,7 +222,7 @@ const GAMES=[
   });
   ui.chk();ui.clear();
   await ui.say('ぜんぶ みつけたね。いくつ あったかな?');
-  const nums=[...new Set([k-1,k,k+1].filter(n=>n>=1))].sort();
+  const nums=[...new Set([k-1,k,k+1].filter(n=>n>=1))].sort((x,y)=>x-y);
   const r=await ui.choices(nums.map(String),nums.indexOf(k),{cols:nums.length,extra:'num'});
   return r&&miss<=1;
  }},
@@ -196,7 +231,8 @@ const GAMES=[
  async play(lv,ui){
   const S3=[['🥚','🐣','🐥'],['🌱','🌿','🌸'],['☁️','🌧️','🌈'],['🌙','🌅','☀️']];
   const S4=[['🌰','🌱','🌳','🍎'],['🥚','🐣','🐥','🐔'],['🌙','🌅','☀️','🌇']];
-  const seq=rnd(lv===1?S3:S4);
+  const S5=[['🌰','🌱','🌿','🌳','🍎'],['🌅','☀️','🌇','🌙','⭐']];
+  const seq=rnd(lv===1?S3:lv<=3?S4:S5), fs=seq.length>=5?'42px':'64px';
   let order;do{order=shuffle(seq)}while(order.join()===seq.join());
   await ui.say('じゅんばんに ならべてね。さいしょは どれかな?');
   ui.clear();
@@ -210,8 +246,8 @@ const GAMES=[
     hand.innerHTML='';sl.forEach((d,i)=>d.innerHTML=`<span style="font-size:30px;color:#c9b88a">${i+1}</span>`);
     const chosen=[];
     await new Promise(res=>{
-      order.forEach(e=>{const b=document.createElement('button');b.className='opt';b.textContent=e;
-        b.onclick=()=>{if(b.disabled)return;b.disabled=true;b.classList.add('off');sl[chosen.length].textContent=e;sl[chosen.length].style.fontSize='64px';chosen.push(e);beep(true);if(chosen.length===seq.length)setTimeout(res,500)};
+      order.forEach(e=>{const b=document.createElement('button');b.className='opt';b.textContent=e;b.style.fontSize=fs;
+        b.onclick=()=>{if(b.disabled)return;b.disabled=true;b.classList.add('off');sl[chosen.length].textContent=e;sl[chosen.length].style.fontSize=fs;chosen.push(e);beep(true);if(chosen.length===seq.length)setTimeout(res,500)};
         hand.appendChild(b)});
     });
     ui.chk();
@@ -221,7 +257,7 @@ const GAMES=[
     await ui.say('おしい! もういちど やってみよう');sl.forEach(d=>d.classList.remove('shake'));
   }
  }},
-{id:'iro',icon:'🎨',name:'いろか かたちか?',tag:'きりかえ',total:6,
+{id:'iro',icon:'🎨',name:'いろか かたちか?',tag:'きりかえ',total:6,maxLv:4,
  tip:'ルールが かわる ゲーム(認知的柔軟性・DCCS型)。まちがえても OK。「こんどは なにで わけるんだっけ?」と ルールを ことばに。',
  rule:null,
  async play(lv,ui,idx){
@@ -229,6 +265,7 @@ const GAMES=[
   if(lv===1)rule=idx<3?'color':'shape';
   else if(lv===2)rule=(idx%4<2)?'color':'shape';
   else rule=rnd(['color','shape']);
+  const showCue=lv<4||idx===0;
   const changed=this.rule!==rule; this.rule=rule;
   if(idx===0)this.rule=null;
   const sh=(c,s,sz=84)=>`<span class="shape ${c} ${s==='circle'?'circle':''}" style="width:${sz}px;height:${sz}px"></span>`;
@@ -236,14 +273,336 @@ const GAMES=[
   const left=['red','circle'], right=['blue','square'];
   const rcLabel=rule==='color'?'いろ':'かたち';
   const msg=changed||idx===0?(rule==='color'?'いろで わけよう。あかは ひだり、あおは みぎ':'かたちで わけよう。まるは ひだり、しかくは みぎ'):(rule==='color'?'いろで!':'かたちで!');
-  ui.show(`<div class="cue">${rule==='color'?'🎨 いろ':'🔷 かたち'}</div>`,'');
+  ui.show(`<div class="cue">${showCue?(rule==='color'?'🎨 いろ':'🔷 かたち'):'❓'}</div>`,'');
   const stage=document.querySelector('.stage');
   const c=document.createElement('div');c.className='big';c.innerHTML=sh(rc[0],rc[1],110);stage.appendChild(c);
   await ui.say(msg);
   // ターゲット箱 (ひだり=あかいまる, みぎ=あおいしかく)
   const correct=rule==='color'?(rc[0]==='red'?0:1):(rc[1]==='circle'?0:1);
   return ui.choices([sh(...left),sh(...right)],correct,{cols:2});
+ }},
+{id:'nakama',icon:'🧩',name:'なかまはずれ',tag:'かんがえる',total:5,
+ tip:'ひとつだけ ちがう なかまを さがす(分類)。「どうして ちがうの?」「これは なんの なかま?」と ことばに してもらおう。(Lv3〜は にている なかまが まざる)',
+ async play(lv,ui){
+  const N=[4,6,6,8,9][lv-1], cols=[2,3,3,4,3][lv-1];
+  const A=rnd(CATS), near=CATS.filter(c=>c!==A&&c.g===A.g);
+  const B=(lv>=3&&near.length)?rnd(near):rnd(CATS.filter(c=>c!==A&&c.g!==A.g));
+  const odd=rnd(B.l), items=shuffle([...pick(A.l,N-1),odd]);
+  await ui.say('なかまはずれは どれかな?');
+  return ui.choices(items,items.indexOf(odd),{cols});
+ }},
+{id:'chigau',icon:'👀',name:'ちがうのは どこ?',tag:'みつける',total:5,
+ tip:'うえと したを くらべて ちがう ところを さがす(視覚的な くらべ)。「うえの ここは なに? したは?」と ひとつずつ みくらべよう。',
+ async play(lv,ui){
+  const N=[4,6,9,12,16][lv-1], cols=[2,3,3,4,4][lv-1];
+  const SIM=[['🍎','🍅'],['🐶','🐺'],['🐱','🐯'],['🌞','🌝'],['🍓','🍒'],['🚗','🚕'],['🐥','🐤']];
+  const POOL=['🐰','🐻','🐼','🐸','🍌','🍇','🍊','🚌','⭐','🎈'];
+  let base,changed;
+  if(lv<=2){base=pick(POOL,3);changed=rnd(POOL.filter(x=>!base.includes(x)))}
+  else{const pr=rnd(SIM);base=[pr[0],...pick(POOL,2)];changed=pr[1]}
+  const cells=Array.from({length:N},()=>rnd(base)), i=ri(0,N-1);cells[i]=base[0];
+  const ans=cells.slice();ans[i]=changed;
+  const sm=N>=9?'sm':'';
+  await ui.say('うえと したで ちがう ところを タップしてね');
+  const ref=document.createElement('div');ref.className='grid g'+cols;
+  cells.forEach(c=>{const d=document.createElement('div');d.className='opt '+sm;d.style.borderColor='#d9cfb8';d.textContent=c;ref.appendChild(d)});
+  document.querySelector('.stage').appendChild(ref);
+  return ui.choices(ans,i,{cols,extra:sm});
+ }},
+{id:'abekobe',icon:'🙃',name:'あべこべ ゲーム',tag:'きりかえ',total:6,
+ tip:'「あべこべ」と「そのまま」を きりかえる(抑制・柔軟性)。ついつい おなじものを おしたく なる。まちがえても OK、「いまは どっち?」と ルールを ことばに。',
+ async play(lv,ui,idx){
+  const [a,b,na,nb]=rnd(OPP), flip=Math.random()<.5;
+  const cue=flip?b:a, cueN=flip?nb:na, partner=flip?a:b;
+  let rule='opp';
+  if(lv===3)rule=idx%4<2?'opp':'same'; else if(lv>=4)rule=rnd(['opp','same']);
+  const others=pick(OPP.flatMap(p=>[p[0],p[1]]).filter(x=>x!==a&&x!==b),2);
+  const opts=shuffle((lv===1||lv===3)?[a,b]:[a,b,...others]);
+  const correct=rule==='opp'?partner:cue;
+  const msg=rule==='opp'?(idx===0?`あべこべの ゲームだよ。${cueN}なら はんたいを タップ`:`あべこべ! ${cueN}の はんたいを タップ`):`そのまま! ${cueN}と おなじを タップ`;
+  ui.show(`<div class="cue">${rule==='opp'?'🙃 あべこべ':'🙂 そのまま'}</div>`,'');
+  const c=document.createElement('div');c.className='big';c.textContent=cue;document.querySelector('.stage').appendChild(c);
+  await ui.say(msg);
+  return ui.choices(opts,opts.indexOf(correct),{cols:2});
+ }},
+{id:'stop',icon:'🚦',name:'ポンか ストップか',tag:'おさえる',total:3,
+ tip:'うさぎが でたら ポン、ほかは タップしない(Go/No-Go・衝動の コントロール)。まちがえても「あ、くまは おさないよ」と やさしく。',
+ async play(lv,ui){
+  const L=[5,6,7,8,9][lv-1], dur=[1900,1600,1400,1200,1000][lv-1], pGo=[.8,.6,.5,.5,.5][lv-1];
+  const go='🐰', nogos=pick(['🐻','🐷','🐸','🐼'],lv>=3?2:1);
+  let seq=Array.from({length:L},()=>Math.random()<pGo?go:rnd(nogos));
+  if(!seq.includes(go))seq[0]=go; if(!seq.some(x=>x!==go))seq[L-1]=nogos[0];
+  await ui.say('うさぎが でたら ポンと タップ。ほかの どうぶつは タップしないよ');
+  ui.clear();ui.prompt('🐰 だけ ポン!');
+  const stage=document.querySelector('.stage');
+  const item=document.createElement('div');item.className='big';item.textContent='·';
+  const btn=document.createElement('button');btn.className='go';btn.textContent='ポン!';btn.style.cssText='font-size:44px;width:80%;height:130px';
+  stage.appendChild(item);stage.appendChild(btn);
+  let tapped=false,active=false,cur=null;
+  btn.onpointerdown=()=>{if(!active||tapped)return;tapped=true;beep(cur===go)};
+  await ui.sleep(900);
+  let errs=0,slip=null;
+  for(const it of seq){
+    cur=it;tapped=false;item.textContent=it;active=true;
+    await ui.sleep(dur);active=false;
+    if(it===go&&!tapped)errs++;
+    if(it!==go&&tapped){errs++;slip=it}
+    item.textContent='·';await ui.sleep(350);
+  }
+  await ui.say(errs===0?'ぴったり! すごいね':(slip?'あ! '+NAME[slip]+'は タップしないよ。つぎも がんばろう':'おしい! つぎは もっと よく みよう'));
+  return errs<=(lv<3?1:0);
+ }},
+{id:'kazu',icon:'🔢',name:'いくつ あるかな?',tag:'かぞえる',total:5,
+ tip:'かずを かぞえる(かずの りかい)。ゆびで さしながら「1、2、3…」と いっしょに。さいごの かずが ぜんぶの かず、と きづけると ◎。Lv4は おおい ほう、Lv5は あわせて いくつ。',
+ async play(lv,ui){
+  const E=['🍎','🍓','🐥','⭐','🚗','🎈','🍪','🦋'];
+  const grp=(n,e,scat)=>`<div class="row">${Array.from({length:n},()=>scat?`<span style="display:inline-block;margin:${ri(0,14)}px ${ri(0,14)}px;transform:rotate(${ri(-25,25)}deg)">${e}</span>`:e).join('')}</div>`;
+  const [e1,e2]=pick(E,2);
+  if(lv===4){
+    let a=ri(2,8),b=ri(2,8);while(a===b)b=ri(2,8);
+    ui.show(grp(a,e1,true)+grp(b,e2,true),'');
+    await ui.say('どっちが おおいかな?');
+    return ui.choices([e1,e2],a>b?0:1,{cols:2});
+  }
+  if(lv===5){
+    const a=ri(1,4),b=ri(1,4),s=a+b;
+    ui.show(grp(a,e1)+'<div class="cue">＋</div>'+grp(b,e2),'');
+    await ui.say('あわせて いくつ?');
+    const ns=nums3(s);return ui.choices(ns.map(String),ns.indexOf(s),{cols:ns.length,extra:'num'});
+  }
+  const n=[ri(1,3),ri(2,5),ri(4,8)][lv-1];
+  ui.show(grp(n,e1,lv===3),'');
+  await ui.say('ぜんぶで いくつ あるかな?');
+  const ns=nums3(n);return ui.choices(ns.map(String),ns.indexOf(n),{cols:ns.length,extra:'num'});
+ }},
+{id:'meiro',icon:'🐭',name:'めいろ',tag:'うつす',total:3,
+ tip:'ねずみを チーズまで すすめる(計画・見通し)。「どっちに いくと いきどまりかな?」と さきを よそうする ことばかけを。いきどまりは もどって OK。',
+ async play(lv,ui){
+  const m=[2,2,3,3,4][lv-1], W=2*m+1, tol=[0,1,1,2,2][lv-1];
+  const g=Array.from({length:W},()=>Array(W).fill(1)), vis=Array.from({length:m},()=>Array(m).fill(false));
+  const st=[[0,0]];vis[0][0]=true;g[1][1]=0;
+  while(st.length){
+    const [x,y]=st[st.length-1];
+    const nb=shuffle([[1,0],[-1,0],[0,1],[0,-1]]).filter(([dx,dy])=>{const nx=x+dx,ny=y+dy;return nx>=0&&ny>=0&&nx<m&&ny<m&&!vis[ny][nx]});
+    if(!nb.length){st.pop();continue}
+    const [dx,dy]=nb[0],nx=x+dx,ny=y+dy;vis[ny][nx]=true;g[2*ny+1][2*nx+1]=0;g[2*y+1+dy][2*x+1+dx]=0;st.push([nx,ny]);
+  }
+  const key=(x,y)=>y*W+x, prev={}, q=[[1,1]];prev[key(1,1)]=-1;
+  while(q.length){const [x,y]=q.shift();for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>=W||g[ny][nx]||(key(nx,ny) in prev))continue;prev[key(nx,ny)]=key(x,y);q.push([nx,ny])}}
+  const sol=new Set();for(let k=key(W-2,W-2);k!==-1;k=prev[k])sol.add(k);
+  await ui.say('ねずみを チーズまで つれて いってね。となりの みちを タップ');
+  const wrap=document.createElement('div');wrap.style.cssText=`display:grid;grid-template-columns:repeat(${W},1fr);gap:3px;width:min(100%,${W*76}px)`;
+  const cell={};let px=1,py=1,miss=0;
+  await new Promise(res=>{
+    for(let y=0;y<W;y++)for(let x=0;x<W;x++){
+      const d=document.createElement('div');d.style.cssText=`aspect-ratio:1;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:min(8vw,${W>7?34:44}px);background:${g[y][x]?'#8fd18f':'#fff'}`;
+      cell[key(x,y)]=d;
+      d.onclick=()=>{
+        if(g[y][x]){beep(false);d.classList.add('shake');setTimeout(()=>d.classList.remove('shake'),400);return}
+        if(Math.abs(x-px)+Math.abs(y-py)!==1)return;
+        if(!sol.has(key(x,y))&&sol.has(key(px,py)))miss++;
+        cell[key(px,py)].textContent='';cell[key(px,py)].style.background='#fff3c4';
+        px=x;py=y;d.textContent='🐭';d.style.background='#fff3c4';tone(440+60*(x+y),.15);
+        if(x===W-2&&y===W-2)setTimeout(res,500);
+      };
+      wrap.appendChild(d);
+    }
+    cell[key(1,1)].textContent='🐭';cell[key(W-2,W-2)].textContent='🧀';
+    document.querySelector('.stage').appendChild(wrap);
+  });
+  ui.chk();beep(true);await ui.sleep(500);
+  return miss<=tol;
+ }},
+{id:'kieta',icon:'💨',name:'どれが きえた?',tag:'おぼえる',total:5,
+ tip:'みた ものを おぼえて、なにが きえたか あてる(視覚の ワーキングメモリ)。「あたまの なかで ならべて おぼえた?」',
+ async play(lv,ui){
+  const n=[3,4,5,6,6][lv-1], keys=Object.keys(NAME), items=pick(keys,n), gone=rnd(items);
+  await ui.say('どうぶつを よく みてね');
+  ui.show(items.join(''),'row');
+  await ui.sleep(1500+n*500);
+  ui.show('❓'.repeat(n),'row');await ui.sleep(900);
+  ui.show(shuffle(items.filter(x=>x!==gone)).join(''),'row');
+  await ui.say('ひとつ きえたよ。どれが きえたかな?');
+  const opts=shuffle(lv>=5?[...items,...pick(keys.filter(k=>!items.includes(k)),2)]:items);
+  return ui.choices(opts,opts.indexOf(gone),{cols:lv>=5?4:3});
+ }},
+{id:'pattern',icon:'🔴',name:'つぎは どれ?',tag:'そうぞうする',total:5,
+ tip:'ならびの きまり(パターン)を みつける(規則性の 推論)。「どんな ならびかな?」「ここは くりかえしだね」と ことばに しよう。',
+ async play(lv,ui){
+  const unit=rnd([['AB'],['AAB','ABB'],['ABC'],['AABB','ABBC'],['AABC','ABCC','ABAC']][lv-1]);
+  const L=[5,6,7,8,9][lv-1], letters=[...new Set(unit)], syms=pick(PAT,letters.length+1);
+  const map={};letters.forEach((c,i)=>map[c]=syms[i]);
+  const seq=Array.from({length:L},(_,i)=>map[unit[i%unit.length]]), ans=map[unit[L%unit.length]];
+  const opts=shuffle([...letters.map(c=>map[c]),...syms.slice(letters.length)].slice(0,Math.min(4,letters.length+1)));
+  if(!opts.includes(ans))opts[0]=ans;
+  ui.show(seq.join(' ')+' ❓','row');
+  await ui.say('つぎに くるのは どれかな?');
+  return ui.choices(opts,opts.indexOf(ans),{cols:opts.length});
+ }},
+{id:'simon',icon:'🎵',name:'おとの じゅんばん',tag:'おぼえる',total:4,
+ tip:'ひかる いろと おとの じゅんばんを おぼえて おなじに タップ(聴覚・視覚の じゅんじょ記憶)。おとを だす ほうが おぼえやすい。',
+ async play(lv,ui){
+  const np=[3,3,4,4,4][lv-1], L=[2,3,3,4,5][lv-1];
+  const seq=Array.from({length:L},()=>ri(0,np-1));
+  const wrap=document.createElement('div');wrap.className='grid g'+(np===3?3:2);wrap.style.maxWidth='420px';
+  const pads=PADS.slice(0,np).map(p=>{const b=document.createElement('button');b.className='opt pad';b.style.background=p.c;b.style.minHeight='130px';wrap.appendChild(b);return b});
+  document.querySelector('.stage').appendChild(wrap);
+  const flash=async i=>{pads[i].classList.add('lit');tone(PADS[i].f);await ui.sleep(450);pads[i].classList.remove('lit');await ui.sleep(200)};
+  for(let attempt=0;attempt<2;attempt++){
+    await ui.say(attempt?'もういちど きいてね':'おとを よく みて きいてね');
+    for(const i of seq)await flash(i);
+    ui.prompt('おなじ じゅんばんで タップ!');speak('おなじ じゅんばんで タップ',token);
+    const res=await new Promise(resolve=>{
+      let k=0,done=false;
+      pads.forEach((b,i)=>b.onclick=()=>{
+        if(done)return;tone(PADS[i].f);b.classList.add('lit');setTimeout(()=>b.classList.remove('lit'),250);
+        if(i!==seq[k]){done=true;resolve(false);return}
+        k++;if(k===L){done=true;resolve(true)}
+      });
+    });
+    ui.chk();pads.forEach(b=>b.onclick=null);
+    if(res){beep(true);await ui.sleep(600);return attempt===0}
+    beep(false);
+  }
+  await ui.say('こういう じゅんばんだよ');for(const i of seq)await flash(i);
+  return false;
+ }},
+{id:'hyojo',icon:'😊',name:'どんな きもち?',tag:'きもち',total:5,
+ tip:'かおと きもちを むすびつける(感情理解)。ただしい こたえは ひとつとは かぎらない。「どうして そう おもった?」「あなたなら どんな きもち?」と はなそう。',
+ async play(lv,ui){
+  const pool=[FEEL.P1,[...FEEL.P1,...FEEL.P2],FEEL.P3,[...FEEL.P2,...FEEL.P3],[...FEEL.P3,...FEEL.P4]][lv-1];
+  const [text,ans]=rnd(pool), n=[3,4,4,5,6][lv-1], src=lv<=2?BASEF:ALLF;
+  const opts=shuffle([ans,...pick(src.filter(f=>f!==ans),n-1)]);
+  await ui.say(text);
+  ui.prompt(text);
+  return ui.choices(opts,opts.indexOf(ans),{cols:n===4?2:3});
+ }},
+{id:'utsusu',icon:'🟦',name:'おなじに ぬろう',tag:'うつす',total:4,
+ tip:'みほんと おなじ ばしょを ぬる(うつす力・位置の 認知)。Lv4は ひだりみぎが ぎゃくの「かがみ」、Lv5は みほんが きえる。「どこから ぬる?」',
+ async play(lv,ui){
+  const gs=[3,3,3,4,4][lv-1], k=[2,3,4,4,5][lv-1], mirror=lv===4, hide=lv===5;
+  const all=[...Array(gs*gs).keys()], pat=new Set(pick(all,k));
+  const tgt=new Set([...pat].map(i=>mirror?Math.floor(i/gs)*gs+(gs-1-i%gs):i));
+  await ui.say(mirror?'かがみに うつすよ。ひだりと みぎを ぎゃくに ぬってね':hide?'よく みて おぼえてね':'うえと おなじに ぬってね');
+  const stage=document.querySelector('.stage');
+  const mk=clickable=>{const w=document.createElement('div');w.className='grid g'+gs;w.style.width='min(100%,'+(gs===3?280:340)+'px)';
+    const cs=all.map(()=>{const d=document.createElement(clickable?'button':'div');d.className='opt';d.style.minHeight=clickable?'70px':'52px';d.style.borderRadius='14px';w.appendChild(d);return d});stage.appendChild(w);return cs};
+  const ref=mk(false);ref.forEach((d,i)=>{if(pat.has(i))d.style.background='#4aa3ff'});
+  if(hide){await ui.sleep(3000);ref.forEach(d=>d.style.background='');ui.prompt('おなじ ばしょを ぬってね');speak('おなじ ばしょを ぬってね',token)}
+  const ans=mk(true), sel=new Set();
+  return new Promise(resolve=>{
+    ans.forEach((d,i)=>d.onclick=()=>{if(sel.has(i)){sel.delete(i);d.style.background=''}else{sel.add(i);d.style.background='#ffb703'}});
+    const btn=document.createElement('button');btn.className='go';btn.textContent='できた!';stage.appendChild(btn);
+    btn.onclick=async()=>{
+      btn.disabled=true;
+      const ok=sel.size===tgt.size&&[...sel].every(i=>tgt.has(i));
+      beep(ok);
+      if(!ok){ans.forEach((d,i)=>{d.style.background=tgt.has(i)?'#3cb371':''})}
+      ui.prompt(ok?'せいかい!':'ここだよ');await sleep(ok?900:2000);resolve(ok);
+    };
+  });
+ }},
+{id:'flanker',icon:'➡️',name:'まんなかは どっち?',tag:'おさえる',total:6,
+ tip:'まわりに まどわされず、まんなかの やじるしの むきを こたえる(注意の しぼりこみ・Flanker型)。ゆびで まんなかを さして から こたえると ◎。',
+ async play(lv,ui){
+  const dir=rnd(['⬅️','➡️']), opp=dir==='⬅️'?'➡️':'⬅️';
+  const n=lv===1?0:lv<=3?1:2, cong=lv===2||(lv===5&&Math.random()<.3), fl=cong?dir:opp;
+  const mid=`<span style="background:#ffe9a8;border-radius:16px;padding:0 6px">${dir}</span>`;
+  ui.show(Array(n).fill(fl).join('')+mid+Array(n).fill(fl).join(''),'row');
+  await ui.say('まんなかの やじるしは どっちを むいているかな?');
+  return ui.choices(['⬅️','➡️'],dir==='⬅️'?0:1,{cols:2});
+ }},
+{id:'tsunagi',icon:'✏️',name:'てん つなぎ',tag:'うつす',total:4,
+ tip:'すうじの じゅんばんに てんを つなぐ(ならび・かたちの みとおし)。できた かたちを「なにに みえる?」と はなそう。',
+ async play(lv,ui){
+  const ring=(n,step)=>Array.from({length:n},(_,i)=>{const a=(-90+(360/n)*((i*step)%n))*Math.PI/180;return [50+42*Math.cos(a),50+42*Math.sin(a)]});
+  const SH=[[[50,12],[88,86],[12,86]],[[15,15],[85,15],[85,85],[15,85]],[[18,88],[18,52],[50,16],[82,52],[82,88]],ring(5,2),ring(6,1)];
+  let pts=SH[lv-1].map(p=>[...p]);if(Math.random()<.5)pts=pts.map(([x,y])=>[100-x,y]);
+  await ui.say('いち から じゅんばんに タップして、せんで つなごう');
+  const box=document.createElement('div');box.style.cssText='position:relative;width:min(92vw,340px);aspect-ratio:1;background:#fff;border-radius:24px;box-shadow:0 4px 0 #e0cfa3';
+  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','0 0 100 100');svg.style.cssText='position:absolute;inset:0;width:100%;height:100%';box.appendChild(svg);
+  const line=(a,b)=>{const l=document.createElementNS(NS,'line');l.setAttribute('x1',a[0]);l.setAttribute('y1',a[1]);l.setAttribute('x2',b[0]);l.setAttribute('y2',b[1]);l.setAttribute('stroke','#ff9f1c');l.setAttribute('stroke-width','2.5');l.setAttribute('stroke-linecap','round');svg.appendChild(l)};
+  let next=0,miss=0;
+  await new Promise(res=>{
+    pts.forEach(([x,y],i)=>{
+      const b=document.createElement('button');b.textContent=i+1;
+      b.style.cssText=`position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:50%;border:3px solid #4aa3ff;background:#fff;font-size:26px;font-family:inherit;font-weight:bold;color:#4a3a2a`;
+      b.onclick=()=>{
+        if(b.disabled)return;
+        if(i===next){b.disabled=true;b.style.background='#ffd166';beep(true);if(i>0)line(pts[i-1],pts[i]);next++;if(next===pts.length){line(pts[i],pts[0]);setTimeout(res,800)}}
+        else{miss++;beep(false);b.style.background='#ffb3b3';setTimeout(()=>{b.style.background='#fff'},400)}
+      };
+      box.appendChild(b)});
+    document.querySelector('.stage').appendChild(box);
+  });
+  ui.chk();
+  return miss<=(lv>=4?1:0);
+ }},
+{id:'stamp',icon:'🔖',name:'スタンプを ポン',tag:'そうぞうする',total:5,
+ tip:'スタンプを おすと ひだりみぎが ぎゃくに なる(ひっくりかえした かたちの そうぞう)。じっさいの スタンプや はんこで あそぶと よく わかる。',
+ async play(lv,ui){
+  const S=['⭐','❤️','🍎'], D=['👉','🐦','🚶','🐟','🐕'];
+  let content,opts,correct;
+  if(lv===1){const e=rnd(S);content=tf(e,'none');const o=shuffle([e,...pick(S.filter(x=>x!==e),2)]);opts=o.map(x=>tf(x,'none'));correct=o.indexOf(e)}
+  else if(lv<=3){
+    const e=rnd(D);content=tf(e,'none');
+    const list=lv===2?[tf(e,'scaleX(-1)'),tf(e,'none')]:[tf(e,'scaleX(-1)'),tf(e,'none'),tf(e,'scaleY(-1)'),tf(e,'rotate(180deg)')];
+    opts=shuffle(list);correct=opts.indexOf(list[0]);
+  }else{
+    const n=lv===4?2:3, fs=lv===4?44:34, es=pick(D,n), row=a=>a.map(x=>`<span style="display:inline-block">${x}</span>`).join('');
+    content=tf(row(es),'none',fs);
+    const list=[tf(row(es),'scaleX(-1)',fs),tf(row(es),'none',fs),tf(row([...es].reverse()),'none',fs),tf(row(es.map(x=>tf(x,'scaleX(-1)',fs))),'none',fs)];
+    opts=shuffle(list);correct=opts.indexOf(list[0]);
+  }
+  await ui.say('スタンプを かみに ポンと おすと、どんな かたちに なるかな?');
+  ui.show(`<div style="background:#e8d5b5;border-radius:16px;padding:6px 28px;display:inline-block">${content}</div><div class="cue">⬇️ ポン!</div>`,'');
+  return ui.choices(opts,correct,{cols:2});
+ }},
+{id:'soroete',icon:'🧺',name:'かずを そろえて',tag:'かぞえる',total:5,
+ tip:'いわれた かずだけ タップして あつめる(かずの おおきさの りかい)。「1こ、2こ…」と こえに だして かぞえながら。',
+ async play(lv,ui){
+  const n=[ri(1,3),ri(2,4),ri(3,5),ri(4,7),ri(6,10)][lv-1], [e,name]=rnd(FRUITS);
+  await ui.say(`${name}を ${n}こ タップしてね`);
+  ui.show(`${e} × ${n}`,'big');
+  const stage=document.querySelector('.stage'), wrap=document.createElement('div');wrap.className='grid g4';
+  const sel=new Set(), counter=document.createElement('div');counter.className='cue';counter.textContent=lv<3?'0':'';
+  const cells=Array.from({length:12},(_,i)=>{const b=document.createElement('button');b.className='opt';b.style.cssText='font-size:44px;min-height:84px';b.textContent=e;wrap.appendChild(b);return b});
+  stage.appendChild(wrap);stage.appendChild(counter);
+  return new Promise(resolve=>{
+    cells.forEach((b,i)=>b.onclick=()=>{
+      if(sel.has(i)){sel.delete(i);b.classList.remove('sel')}
+      else if(sel.size>=n){beep(false);ui.prompt('おおすぎ! ひとつ もどそう');return}
+      else{sel.add(i);b.classList.add('sel');tone(400+40*sel.size,.12)}
+      if(lv<3)counter.textContent=String(sel.size);
+    });
+    const btn=document.createElement('button');btn.className='go';btn.textContent='できた!';stage.appendChild(btn);
+    btn.onclick=async()=>{
+      btn.disabled=true;const ok=sel.size===n;beep(ok);
+      ui.prompt(ok?'せいかい!':`${n}こ だよ`);
+      if(!ok){counter.textContent=String(n)}
+      await sleep(ok?900:1800);resolve(ok);
+    };
+  });
+ }},
+{id:'ichiban',icon:'📏',name:'どれが いちばん?',tag:'そうぞうする',total:5,
+ tip:'おおきさを くらべて いちばんを えらぶ(くらべる・じゅんい)。Lv4〜は えが なくて ことばだけ。「ぞうは うまより おおきい」を あたまの なかで ならべる。',
+ async play(lv,ui){
+  if(lv<=3){
+    const n=lv===1?2:3, es=pick(SIZES,n).map(x=>x[0]), szs=shuffle(n===2?[50,120]:[45,80,120]), big=lv<=2;
+    const target=szs.indexOf(big?Math.max(...szs):Math.min(...szs));
+    await ui.say(n===2?'どっちが おおきいかな?':(big?'いちばん おおきいのは どれかな?':'いちばん ちいさいのは どれかな?'));
+    return ui.choices(es.map((e,i)=>`<span style="font-size:${szs[i]}px;line-height:1.1">${e}</span>`),target,{cols:n});
+  }
+  const t=pick(SIZES.map((x,i)=>({e:x[0],n:x[1],r:i})),3).sort((a,b)=>a.r-b.r); // r小=おおきい
+  const st=shuffle([`${t[0].n}は ${t[1].n}より おおきい。`,`${t[1].n}は ${t[2].n}より おおきい。`]).join('');
+  const kind=lv===4?['ちいさい',t[2]]:rnd([['おおきい',t[0]],['ちいさい',t[2]],['まんなか',t[1]]]);
+  const q=kind[0]==='まんなか'?'おおきさが まんなかなのは だれ?':`いちばん ${kind[0]}のは だれ?`;
+  ui.show(shuffle(t).map(x=>x.e).join(''),'row');
+  await ui.say(st);await ui.say(q);
+  const opts=shuffle(t);
+  return ui.choices(opts.map(x=>x.e),opts.indexOf(kind[1]),{cols:3});
  }}
+
 ];
 
 // ===== 画面 =====
@@ -277,7 +636,7 @@ async function startSession(id){
       const ok=await g.play(lv,ui,i);
       if(tok!==token)return;
       dots[i].classList.remove('now');
-      if(ok){correct++;dots[i].classList.add('on');streak++;wrongStreak=0;if(streak>=2&&lv<3){lv++;streak=0}}
+      if(ok){correct++;dots[i].classList.add('on');streak++;wrongStreak=0;if(streak>=2&&lv<(g.maxLv||5)){lv++;streak=0}}
       else{streak=0;wrongStreak++;if(wrongStreak>=2&&lv>1){lv--;wrongStreak=0}}
     }
     st.level=lv;st.history=(st.history||[]).concat({date:new Date().toISOString().slice(0,16),correct,total:g.total,startLevel:startLv}).slice(-30);

@@ -18,5 +18,5 @@
 ## コード構造 (index.html)
 - `GAMES[]` に課題を追加する。各課題は `{id, icon, name, tag, total, tip, async play(level, ui, idx)}`。`play` は「1回で正解したか(true/false)」を返す。
 - `ui` が提供: `say`(読み上げ+表示) / `show` / `clear` / `sleep` / `choices(items, correctIdx, opts)`(2回まで間違い可)。
-- レベルは1〜3。2連続正解で上昇、2連続不正解で下降。成績は `localStorage`(キー `cogtre4yo_v1`)。
+- レベルは1〜5(課題ごとに `maxLv` で上限指定可、既定5)。2連続正解で上昇、2連続不正解で下降。成績は `localStorage`(キー `cogtre4yo_v1`)。
 - セッション中断は `token` の増加で判定(`Cancel` 例外)。非同期処理では `ui.chk()` を忘れない。
